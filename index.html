@@ -58,9 +58,11 @@ function ico(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[
 let lang=localStorage.getItem("kh_lang")||"ar", page="home";
 const defaults={retail:100000,wholesale:95000,wholesaleFrom:5,cardHolder:"",cardNumber:""};
 let db=load(), phraseList=[], receiptPreviewUrl=null;
+let storeInventory={managed:false,availableUnits:0,reservedUnits:0,soldUnits:0};
 const API_BASE="https://khaybar-orders-api.boazarkarar5.workers.dev";
 let currentBuyerOrder=null, remoteOrders=[], pollTimer=null, timerTicker=null, adminRefreshBusy=false, buyerRefreshBusy=false;
 const ownerToken=()=>sessionStorage.getItem("kh_store_owner_session")||"";
+async function loadStoreSettings(){try{const r=await api("/store/settings",{token:""});db.settings=Object.assign({},defaults,db.settings||{},r.settings||{});storeInventory=Object.assign({managed:false,availableUnits:0,reservedUnits:0,soldUnits:0},r.inventory||{});save();render()}catch(e){console.warn("Store settings could not be refreshed",e.message)}}
 async function api(path,options={}){
  const headers={"Content-Type":"application/json"},token=options.token!==undefined?options.token:ownerToken();
  if(token)headers.Authorization="Bearer "+token;
@@ -261,6 +263,7 @@ $("#main").addEventListener("click",async e=>{
  const remove=e.target.closest("[data-remove]");if(remove){const x=db.items.find(y=>y.id===remove.dataset.remove);if(x&&x.status==="available"){db.items=db.items.filter(y=>y.id!==x.id);save();render()}return}
 });
 render();
+loadStoreSettings();
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
