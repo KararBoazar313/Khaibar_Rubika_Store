@@ -1,7 +1,7 @@
 {
   "name": "Khaibar Rubika Store",
   "short_name": "Khaibar",
-  "description": "Mobile-first Rubika store prototype",
+  "description": "Mobile-first Rubika store",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -11,6 +11,12 @@
   "lang": "ar",
   "dir": "rtl",
   "icons": [
+    {
+      "src": "assets/khaibar-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "assets/khaibar-logo.svg",
       "sizes": "any",
