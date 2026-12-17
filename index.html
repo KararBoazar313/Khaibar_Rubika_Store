@@ -79,7 +79,7 @@ async function enableMobileNotifications(){
 }
 function notifyEvents(events,side,code,silent=false){
  const key="kh_seen_"+side+"_"+String(code||"").replace(/\W/g,"");let seen=[];try{seen=JSON.parse(localStorage.getItem(key)||"[]")}catch(e){}
- for(const ev of (events||[]).slice().reverse()){if(!ev.id||seen.includes(ev.id))continue;seen.push(ev.id);const msg=lang==="ar"?ev.message_ar:ev.message_fa;if(!silent||side==="buyer")notifyMobile(t("إشعار متجر خيبر","اعلان فروشگاه خیبر"),msg);if(!silent)toast(msg)}
+ for(const ev of (events||[]).slice().reverse()){if(!ev.id||seen.includes(ev.id))continue;seen.push(ev.id);const msg=lang==="ar"?ev.message_ar:ev.message_fa;notifyMobile(t("إشعار متجر خيبر","اعلان فروشگاه خیبر"),msg);if(!silent)toast(msg)}
  localStorage.setItem(key,JSON.stringify(seen.slice(-100)));
 }
 async function compressReceipt(file){
@@ -90,7 +90,7 @@ async function compressReceipt(file){
 }
 function paymentLabel(v){return v==="PAID"?t("تم قبول الإيصال","رسید تأیید شد"):v==="REJECTED"?t("الإيصال مرفوض","رسید رد شد"):v==="REFUNDED"?t("تم رد المبلغ","مبلغ بازپرداخت شد"):t("بانتظار مراجعة الإيصال","در انتظار بررسی رسید")}
 function deliveryCountdown(expires){if(!expires)return"05:00";const left=Math.max(0,Math.ceil((Date.parse(expires)-Date.now())/1000));return String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0")}
-function startPolling(){if(pollTimer)clearInterval(pollTimer);if(timerTicker)clearInterval(timerTicker);pollTimer=setInterval(()=>{if(page==="track")showTrack(true);else if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true)},5000);timerTicker=setInterval(()=>{const el=$("#deliveryCountdown"),ring=$("#deliveryRing");if(!el||!currentBuyerOrder?.delivery?.expires_at)return;const sec=Math.max(0,Math.ceil((Date.parse(currentBuyerOrder.delivery.expires_at)-Date.now())/1000));el.textContent=deliveryCountdown(currentBuyerOrder.delivery.expires_at);if(ring)ring.style.setProperty("--timer-progress",((300-sec)/300*100)+"%")},1000)}
+function startPolling(){if(pollTimer)clearInterval(pollTimer);if(timerTicker)clearInterval(timerTicker);if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true);pollTimer=setInterval(()=>{if(page==="track")showTrack(true);else if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true)},5000);timerTicker=setInterval(()=>{const el=$("#deliveryCountdown"),ring=$("#deliveryRing");if(!el||!currentBuyerOrder?.delivery?.expires_at)return;const sec=Math.max(0,Math.ceil((Date.parse(currentBuyerOrder.delivery.expires_at)-Date.now())/1000));el.textContent=deliveryCountdown(currentBuyerOrder.delivery.expires_at);if(ring)ring.style.setProperty("--timer-progress",((300-sec)/300*100)+"%")},1000)}
 function buyerOrderCard(o){
  const d=o.delivery||{},paid=o.paymentStatus==="PAID",rejected=o.paymentStatus==="REJECTED",received=!!d.received_at,expired=!!(d.expires_at&&Date.parse(d.expires_at)<=Date.now()),buyerReady=!!d.buyer_ready_at,sellerReady=!!d.seller_ready_at,active=!!(d.expires_at&&!expired);
  let stage=received?3:(paid?2:1),headline=received?t("تم تأكيد الاستلام بنجاح","دریافت سفارش با موفقیت تأیید شد"):rejected?t("تعذر قبول الإيصال","رسید پرداخت تأیید نشد"):paid?t("تم قبول الدفع","پرداخت تأیید شد"):t("طلبك قيد المراجعة","سفارش شما در انتظار بررسی است");
