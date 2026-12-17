@@ -1,4 +1,4 @@
-const CACHE = "khaibar-rubika-v1";
+const CACHE = "khaibar-rubika-v2";
 const FILES = ["./", "./index.html", "./manifest.json", "./assets/khaibar-logo.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
