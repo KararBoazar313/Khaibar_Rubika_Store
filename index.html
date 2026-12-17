@@ -35,7 +35,8 @@
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 let lang=localStorage.getItem("kh_lang")||"ar", page="home";
 const defaults={retail:100000,wholesale:95000,wholesaleFrom:5,cardHolder:"",cardNumber:""};
-let db=load();\nlet phraseList=[];
+let db=load();
+let phraseList=[];
 function load(){try{const x=JSON.parse(localStorage.getItem("kh_store")||"{}");return{items:Array.isArray(x.items)?x.items:[],orders:Array.isArray(x.orders)?x.orders:[],settings:Object.assign({},defaults,x.settings||{})}}catch(e){return{items:[],orders:[],settings:Object.assign({},defaults)}}}
 function save(){localStorage.setItem("kh_store",JSON.stringify(db))}
 function t(ar,fa){return lang==="ar"?ar:fa}
