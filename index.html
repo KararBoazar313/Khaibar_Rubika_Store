@@ -66,7 +66,7 @@ async function api(path,options={}){
  if(token)headers.Authorization="Bearer "+token;
  const response=await fetch(API_BASE+path,{method:options.method||"GET",headers,body:options.body===undefined?undefined:JSON.stringify(options.body),cache:"no-store"});
  let data={};try{data=await response.json()}catch(e){}
- if(!response.ok)throw new Error(data.error||("HTTP "+response.status));return data;
+ if(!response.ok){const detail=data.error||("HTTP "+response.status),requestId=data.errorId?" (رمز الخطأ: "+data.errorId+")":"";throw new Error(detail+requestId)}return data;
 }
 function notifyMobile(title,body){
  if(!("Notification"in window)||Notification.permission!=="granted")return;
