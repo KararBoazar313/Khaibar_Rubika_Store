@@ -139,6 +139,14 @@ async function buyerReady(){
 async function buyerReceived(){
  if(!currentBuyerOrder)return;try{const c=$("#trackContact")?.value||JSON.parse(localStorage.getItem("kh_last_track")||"{}").contact,r=await api("/orders/received",{method:"POST",body:{code:currentBuyerOrder.code,contact:c}});currentBuyerOrder=r.order;notifyEvents(r.order.events||[],"buyer",r.order.code,true);$("#trackResult").innerHTML=buyerOrderCard(r.order);toast(t("تم تأكيد الاستلام وإغلاق الطلب","دریافت تأیید و سفارش بسته شد"))}catch(e){toast(e.message)}
 }
+async function buyerResubmitReceipt(){
+ if(!currentBuyerOrder)return;const input=$("#newReceiptInput"),file=input?.files?.[0];if(!file){toast(t("اختر صورة الإيصال الجديد أولاً","ابتدا تصویر رسید جدید را انتخاب کنید"));return}
+ try{const c=$("#trackContact")?.value||JSON.parse(localStorage.getItem("kh_last_track")||"{}").contact,proof=await compressReceipt(file),r=await api("/orders/receipt",{method:"POST",body:{code:currentBuyerOrder.code,contact:c,receiptData:proof.data,receiptMime:proof.mime}});currentBuyerOrder=r.order;notifyEvents(r.order.events||[],"buyer",r.order.code,true);$("#trackResult").innerHTML=buyerOrderCard(r.order);toast(t("تم إرسال الإيصال الجديد للمراجعة","رسید جدید برای بررسی ارسال شد"))}catch(e){toast(e.message)}
+}
+async function adminRefund(id){
+ if(!confirm(t("نفّذ تحويل المبلغ للمشتري من حسابك البنكي أولاً. لا تؤكد قبل إتمام التحويل فعلياً. هل تم التحويل؟","ابتدا مبلغ را از حساب بانکی خود به خریدار برگردانید. فقط پس از انجام واقعی انتقال تأیید کنید. آیا انتقال انجام شده است؟")))return;
+ try{await api("/admin/orders/"+encodeURIComponent(id)+"/refund",{method:"POST",body:{confirmed:true}});toast(t("تم تسجيل الاسترجاع اليدوي وإشعار المشتري","بازپرداخت دستی ثبت شد و خریدار مطلع شد"));await refreshAdminOrders(true)}catch(e){toast(e.message)}
+}
 
 function load(){try{const x=JSON.parse(localStorage.getItem("kh_store")||"{}");return{items:Array.isArray(x.items)?x.items:[],orders:Array.isArray(x.orders)?x.orders:[],settings:Object.assign({},defaults,x.settings||{})}}catch(e){return{items:[],orders:[],settings:Object.assign({},defaults)}}}
 function save(){try{localStorage.setItem("kh_store",JSON.stringify(db))}catch(e){toast(t("مساحة التخزين ممتلئة؛ احذف إيصالات قديمة أو صدّر نسخة احتياطية.","فضای ذخیره‌سازی پر است؛ رسیدهای قدیمی را حذف یا پشتیبان تهیه کنید."))}}
@@ -257,6 +265,8 @@ $("#main").addEventListener("click",async e=>{
  const ownerReady=e.target.closest("[data-owner-ready]");if(ownerReady){await adminReady(ownerReady.dataset.ownerReady);return}
  const buyerReadyBtn=e.target.closest("[data-buyer-ready]");if(buyerReadyBtn){await buyerReady();return}
  const receivedBtn=e.target.closest("[data-buyer-received]");if(receivedBtn){await buyerReceived();return}
+ const refundBtn=e.target.closest("[data-refund]");if(refundBtn){await adminRefund(refundBtn.dataset.refund);return}
+ const resubmitBtn=e.target.closest("[data-buyer-resubmit]");if(resubmitBtn){await buyerResubmitReceipt();return}
  const receipt=e.target.closest("[data-receipt]");if(receipt){await showReceipt(receipt.dataset.receipt);return}
  const closeReceipt=e.target.closest("#closeReceipt");if(closeReceipt){const box=$("#receiptViewer");if(box)box.innerHTML="";return}
  const refresh=e.target.closest("#refreshOrders");if(refresh){await refreshAdminOrders();toast(t("تم تحديث الطلبات","سفارش‌ها به‌روزرسانی شدند"));return}
