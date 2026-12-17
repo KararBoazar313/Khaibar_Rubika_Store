@@ -2,17 +2,18 @@
 
 Mobile-first Arabic/Persian prototype for a Rubika store.
 
-## Current UI
+## Current mobile interface
 - Black, crimson and silver mobile-app styling.
 - Arabic / Persian language toggle.
 - Single-account price: **100,000 toman**.
 - Wholesale price: **95,000 toman per account**, starting at **5 accounts**.
-- Touch-friendly quantity stepper (1–99) and live total calculation.
+- Direct quantity buttons for 1, 5 and 10; plus/minus touch controls; editable numeric keypad input (1–99).
+- Styled receipt upload card with image preview, filename and file size.
 - Customer pages: Home, Store, Order Tracking.
 - Admin-only UI: Inventory, Orders, Phrases and Settings behind a first-use PIN setup.
 - Admin receipt preview, manual payment approval, stock allocation and two-sided delivery confirmation.
 - 50 Arabic/Persian feedback-request messages (requests for genuine customer feedback only).
-- Khaibar emblem used as favicon, PWA icon and Apple home-screen icon.
+- Khaibar emblem used as favicon, installable PWA icon and Apple home-screen icon.
 
 ## GitHub Pages
 The site entry point is `index.html` in the repository root. Deployment is configured through `.github/workflows/deploy-pages.yml`.
