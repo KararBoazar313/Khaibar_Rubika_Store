@@ -61,14 +61,41 @@ let db=load(), phraseList=[], receiptPreviewUrl=null;
 let storeInventory={managed:false,availableUnits:0,reservedUnits:0,soldUnits:0};
 const API_BASE="https://khaybar-orders-api.boazarkarar5.workers.dev";
 let currentBuyerOrder=null, remoteOrders=[], pollTimer=null, timerTicker=null, adminRefreshBusy=false, buyerRefreshBusy=false;
-const ownerToken=()=>sessionStorage.getItem("kh_store_owner_session")||"";
+const OWNER_SESSION_KEY="kh_store_owner_session",OWNER_EXPIRY_KEY="kh_store_owner_expires";
+function clearOwnerSession(){sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
+function ownerToken(){
+ let token=sessionStorage.getItem(OWNER_SESSION_KEY)||localStorage.getItem(OWNER_SESSION_KEY)||"";
+ const expiry=Number(localStorage.getItem(OWNER_EXPIRY_KEY)||0);
+ if(expiry&&Date.now()>=expiry){clearOwnerSession();return ""}
+ if(token&&!sessionStorage.getItem(OWNER_SESSION_KEY))sessionStorage.setItem(OWNER_SESSION_KEY,token);
+ return token;
+}
+function saveOwnerSession(session){
+ const token=String(session?.sessionToken||"");
+ if(!token)throw new Error(t("لم تصل جلسة المالك من الخادم","نشست مالک از سرور دریافت نشد"));
+ const expiry=Date.parse(session.expiresAt||"")||Date.now()+7*24*60*60*1000;
+ sessionStorage.setItem(OWNER_SESSION_KEY,token);
+ localStorage.setItem(OWNER_SESSION_KEY,token);
+ localStorage.setItem(OWNER_EXPIRY_KEY,String(expiry));
+}
 async function loadStoreSettings(){try{const r=await api("/store/settings",{token:""});db.settings=Object.assign({},defaults,db.settings||{},r.settings||{});storeInventory=Object.assign({managed:false,availableUnits:0,reservedUnits:0,soldUnits:0},r.inventory||{});save();render()}catch(e){console.warn("Store settings could not be refreshed",e.message)}}
 async function api(path,options={}){
  const headers={"Content-Type":"application/json"},token=options.token!==undefined?options.token:ownerToken();
  if(token)headers.Authorization="Bearer "+token;
  const response=await fetch(API_BASE+path,{method:options.method||"GET",headers,body:options.body===undefined?undefined:JSON.stringify(options.body),cache:"no-store"});
  let data={};try{data=await response.json()}catch(e){}
- if(!response.ok){const detail=data.error||("HTTP "+response.status),requestId=data.errorId?" (رمز الخطأ: "+data.errorId+")":"";throw new Error(detail+requestId)}return data;
+ if(!response.ok){
+  const ownerProtected=path.startsWith("/admin/")&&!["/admin/auth","/admin/status","/admin/setup"].includes(path)||path==="/push/subscribe";
+  if(response.status===401&&token&&ownerProtected){
+   clearOwnerSession();
+   const wasInOwnerArea=["dashboard","inventory","orders","phrases","settings"].includes(page);
+   if(wasInOwnerArea){page="admin";if($("#main"))render()}
+   throw new Error(t("انتهت جلسة المالك أو لم تعد صالحة. سجّل الدخول مجدداً ثم حاول.","نشست مالک پایان یافته یا معتبر نیست. دوباره وارد شوید و تلاش کنید."));
+  }
+  const detail=data.error||("HTTP "+response.status),requestId=data.errorId?" (رمز الخطأ: "+data.errorId+")":"";
+  throw new Error(detail+requestId)
+ }
+ return data;
 }
 function notifyMobile(title,body){
  if(!("Notification"in window)||Notification.permission!=="granted")return;
@@ -82,6 +109,10 @@ function pushKeyBytes(value){
 }
 async function enableMobileNotifications(role="BUYER",order=null){
  try{
+  if(role==="OWNER"){
+   if(!ownerToken())throw new Error(t("انتهت جلسة المالك. ادخل برمزك أولاً ثم فعّل الإشعارات.","نشست مالک پایان یافته است. ابتدا وارد شوید و سپس اعلان‌ها را فعال کنید."));
+   await api("/admin/session");
+  }
   if(!("Notification"in window)||!("serviceWorker"in navigator)||!("PushManager"in window)){toast(t("هذا المتصفح لا يدعم إشعارات Push","این مرورگر از اعلان Push پشتیبانی نمی‌کند"));return}
   if(!window.isSecureContext){toast(t("افتح المتجر عبر اتصال HTTPS آمن","فروشگاه را با اتصال امن HTTPS باز کنید"));return}
   let permission=Notification.permission;if(permission!=="granted")permission=await Notification.requestPermission();
@@ -179,7 +210,7 @@ function money(n){return Number(n||0).toLocaleString(lang==="ar"?"ar":"fa")+" ت
 function id(){return Math.random().toString(36).slice(2,10)}
 function code(){let n;do{n=String(Math.floor(10000000+Math.random()*90000000))}while(db.orders.some(x=>x.code===n));return n}
 function available(){return db.items.filter(x=>x.status==="available")}
-function isAdmin(){return Boolean(sessionStorage.getItem("kh_store_owner_session"))}
+function isAdmin(){return Boolean(ownerToken())}
 function toast(s){const el=$("#toast");el.textContent=s;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2400)}
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function section(title,sub){return '<div class="section-head"><small>KHAIBAR / RUBIKA</small><h2>'+title+'</h2><p>'+sub+'</p></div>'}
@@ -253,19 +284,19 @@ async function showTrack(silent=false){
  catch(e){currentBuyerOrder=null;if(el&&!silent)el.innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
  finally{buyerRefreshBusy=false}
 }
-function wire(){const qty=$("#qty");if(qty){qty.addEventListener("input",()=>{if(qty.value.length>2)qty.value=qty.value.slice(0,2);updateTotal()});qty.addEventListener("change",updateTotal);qty.addEventListener("blur",()=>{if(!qty.value)qty.value="1";updateTotal()});const minus=$("#qtyMinus"),plus=$("#qtyPlus");if(minus)minus.addEventListener("click",()=>{qty.value=String(Math.max(1,(Number.parseInt(qty.value,10)||1)-1));updateTotal()});if(plus)plus.addEventListener("click",()=>{qty.value=String(Math.min(99,(Number.parseInt(qty.value,10)||1)+1));updateTotal()});$("[data-qty-pick]").forEach(b=>b.addEventListener("click",()=>{qty.value=b.dataset.qtyPick;updateTotal()}));updateTotal()}const receipt=$("#receiptInput");if(receipt)receipt.addEventListener("change",()=>previewReceipt(receipt));const removeReceipt=$("#receiptRemove");if(removeReceipt)removeReceipt.addEventListener("click",()=>{const input=$("#receiptInput");if(input){input.value="";previewReceipt(input)}});const buy=$("#buyForm");if(buy)buy.addEventListener("submit",submitOrder);const trackForm=$("#trackForm");if(trackForm)trackForm.addEventListener("submit",e=>{e.preventDefault();showTrack()});if(page==="track"){const saved=(()=>{try{return JSON.parse(localStorage.getItem("kh_last_track")||"{}")}catch(e){return{}}})();if(saved.code&&saved.contact&&$("#trackCode")&&$("#trackContact"))showTrack(true)}if(page==="admin")loadOwnerAuthState();const itemForm=$("#itemForm");if(itemForm)itemForm.addEventListener("submit",e=>{e.preventDefault();const d=new FormData(itemForm),n=String(d.get("number")||"").trim();if(!n){toast(t("أدخل رقم الحساب","شماره حساب را وارد کنید"));return}if(db.items.some(x=>x.number===n&&x.status!=="sold")){toast(t("هذا الرقم مسجل بالفعل","این شماره قبلاً ثبت شده است"));return}db.items.push({id:id(),number:n,note:String(d.get("note")||"").trim(),status:"available"});allocateWaiting();save();render();toast(t("تمت إضافة الحساب","حساب افزوده شد"))});const sf=$("#settingsForm");if(sf)sf.addEventListener("submit",async e=>{e.preventDefault();const d=new FormData(sf);try{const r=await api("/admin/settings",{method:"PATCH",body:{retail:Number(d.get("retail")),wholesale:Number(d.get("wholesale")),wholesaleFrom:Number(d.get("from")),cardHolder:String(d.get("holder")||"").trim(),cardNumber:String(d.get("card")||"").trim(),inventoryManaged:d.get("inventoryManaged")==="on",availableUnits:Number(d.get("availableUnits"))}});db.settings=Object.assign({},defaults,r.settings||{});storeInventory=Object.assign({},storeInventory,r.inventory||{});save();render();toast(t("تم حفظ الإعدادات والمخزون على الخادم","تنظیمات و موجودی روی سرور ذخیره شد"))}catch(err){toast(err.message)}});const lo=$("#logout");if(lo)lo.addEventListener("click",async()=>{try{await api("/admin/logout",{method:"POST",body:{}})}catch(e){}sessionStorage.removeItem("kh_store_owner_session");page="home";render();toast(t("تم تسجيل الخروج","خارج شدید"))})}
+function wire(){const qty=$("#qty");if(qty){qty.addEventListener("input",()=>{if(qty.value.length>2)qty.value=qty.value.slice(0,2);updateTotal()});qty.addEventListener("change",updateTotal);qty.addEventListener("blur",()=>{if(!qty.value)qty.value="1";updateTotal()});const minus=$("#qtyMinus"),plus=$("#qtyPlus");if(minus)minus.addEventListener("click",()=>{qty.value=String(Math.max(1,(Number.parseInt(qty.value,10)||1)-1));updateTotal()});if(plus)plus.addEventListener("click",()=>{qty.value=String(Math.min(99,(Number.parseInt(qty.value,10)||1)+1));updateTotal()});$("[data-qty-pick]").forEach(b=>b.addEventListener("click",()=>{qty.value=b.dataset.qtyPick;updateTotal()}));updateTotal()}const receipt=$("#receiptInput");if(receipt)receipt.addEventListener("change",()=>previewReceipt(receipt));const removeReceipt=$("#receiptRemove");if(removeReceipt)removeReceipt.addEventListener("click",()=>{const input=$("#receiptInput");if(input){input.value="";previewReceipt(input)}});const buy=$("#buyForm");if(buy)buy.addEventListener("submit",submitOrder);const trackForm=$("#trackForm");if(trackForm)trackForm.addEventListener("submit",e=>{e.preventDefault();showTrack()});if(page==="track"){const saved=(()=>{try{return JSON.parse(localStorage.getItem("kh_last_track")||"{}")}catch(e){return{}}})();if(saved.code&&saved.contact&&$("#trackCode")&&$("#trackContact"))showTrack(true)}if(page==="admin")loadOwnerAuthState();const itemForm=$("#itemForm");if(itemForm)itemForm.addEventListener("submit",e=>{e.preventDefault();const d=new FormData(itemForm),n=String(d.get("number")||"").trim();if(!n){toast(t("أدخل رقم الحساب","شماره حساب را وارد کنید"));return}if(db.items.some(x=>x.number===n&&x.status!=="sold")){toast(t("هذا الرقم مسجل بالفعل","این شماره قبلاً ثبت شده است"));return}db.items.push({id:id(),number:n,note:String(d.get("note")||"").trim(),status:"available"});allocateWaiting();save();render();toast(t("تمت إضافة الحساب","حساب افزوده شد"))});const sf=$("#settingsForm");if(sf)sf.addEventListener("submit",async e=>{e.preventDefault();const d=new FormData(sf);try{const r=await api("/admin/settings",{method:"PATCH",body:{retail:Number(d.get("retail")),wholesale:Number(d.get("wholesale")),wholesaleFrom:Number(d.get("from")),cardHolder:String(d.get("holder")||"").trim(),cardNumber:String(d.get("card")||"").trim(),inventoryManaged:d.get("inventoryManaged")==="on",availableUnits:Number(d.get("availableUnits"))}});db.settings=Object.assign({},defaults,r.settings||{});storeInventory=Object.assign({},storeInventory,r.inventory||{});save();render();toast(t("تم حفظ الإعدادات والمخزون على الخادم","تنظیمات و موجودی روی سرور ذخیره شد"))}catch(err){toast(err.message)}});const lo=$("#logout");if(lo)lo.addEventListener("click",async()=>{try{await api("/admin/logout",{method:"POST",body:{}})}catch(e){}clearOwnerSession();page="home";render();toast(t("تم تسجيل الخروج","خارج شدید"))})}
 
 async function adminSubmit(e){
  e.preventDefault();const pin=String(new FormData(e.currentTarget).get("pin")||"");
  if(pin.length<8){toast(t("رمز المالك يجب أن يتكون من 8 أحرف أو أرقام على الأقل","رمز مالک باید حداقل ۸ نویسه یا رقم داشته باشد"));return}
- try{const r=await api("/admin/auth",{method:"POST",token:"",body:{pin}});sessionStorage.setItem("kh_store_owner_session",r.sessionToken);page="dashboard";render();toast(t("تم تسجيل دخول المالك","ورود مالک انجام شد"))}
+ try{const r=await api("/admin/auth",{method:"POST",token:"",body:{pin}});saveOwnerSession(r);page="dashboard";render();toast(t("تم تسجيل دخول المالك","ورود مالک انجام شد"))}
  catch(err){toast(err.message)}
 }
 async function ownerSetupSubmit(e){
  e.preventDefault();const d=new FormData(e.currentTarget),bootstrapKey=String(d.get("bootstrapKey")||""),pin=String(d.get("pin")||""),confirm=String(d.get("confirm")||"");
  if(pin.length<8){toast(t("اختر رمزاً من 8 أحرف أو أرقام على الأقل","رمزی با حداقل ۸ نویسه یا رقم انتخاب کنید"));return}
  if(pin!==confirm){toast(t("تأكيد الرمز غير مطابق","تأیید رمز یکسان نیست"));return}
- try{const r=await api("/admin/setup",{method:"POST",token:"",body:{bootstrapKey,pin}});sessionStorage.setItem("kh_store_owner_session",r.sessionToken);page="dashboard";render();toast(t("تم إنشاء رمز المالك الخاص بك","رمز مالک شما با موفقیت ساخته شد"))}
+ try{const r=await api("/admin/setup",{method:"POST",token:"",body:{bootstrapKey,pin}});saveOwnerSession(r);page="dashboard";render();toast(t("تم إنشاء رمز المالك الخاص بك","رمز مالک شما با موفقیت ساخته شد"))}
  catch(err){toast(err.message)}
 }
 async function loadOwnerAuthState(){
@@ -273,7 +304,7 @@ async function loadOwnerAuthState(){
  try{
   const state=await api("/admin/status",{token:""});
   if(state.configured){
-   box.innerHTML='<form id="adminForm"><div class="field"><label>'+t("رمز المالك الذي اخترته","رمز مالک انتخابی شما")+'</label><input name="pin" type="password" required minlength="8" maxlength="100" autocomplete="current-password" placeholder="'+t("أدخل رمزك الخاص","رمز شخصی خود را وارد کنید")+'"></div><button class="btn full">'+t("دخول لوحة الإدارة","ورود به پنل مدیریت")+'</button></form><p class="foot">'+t("الجلسة صالحة لمدة 12 ساعة، وبعدها يمكنك الدخول برمزك مجدداً.","نشست به مدت ۱۲ ساعت معتبر است و پس از آن می‌توانید دوباره با رمز خود وارد شوید.")+'</p>';
+   box.innerHTML='<form id="adminForm"><div class="field"><label>'+t("رمز المالك الذي اخترته","رمز مالک انتخابی شما")+'</label><input name="pin" type="password" required minlength="8" maxlength="100" autocomplete="current-password" placeholder="'+t("أدخل رمزك الخاص","رمز شخصی خود را وارد کنید")+'"></div><button class="btn full">'+t("دخول لوحة الإدارة","ورود به پنل مدیریت")+'</button></form><p class="foot">'+t("تبقى الجلسة محفوظة لمدة تصل إلى 7 أيام، وتتجدد تلقائياً أثناء استخدام لوحة المالك.","نشست به مدت ۱۲ ساعت معتبر است و پس از آن می‌توانید دوباره با رمز خود وارد شوید.")+'</p>';
    const form=$("#adminForm");if(form)form.addEventListener("submit",adminSubmit);
   }else{
    box.innerHTML='<div class="notice">'+t("هذه أول مرة. استخدم مفتاح التهيئة لمرة واحدة الذي زُوّدت به سابقاً، ثم اختر رمز المالك الخاص بك.","این نخستین راه‌اندازی است. کلید راه‌اندازی یک‌بارمصرفی را که قبلاً دریافت کرده‌اید وارد کنید، سپس رمز مالک خود را انتخاب کنید.")+'</div><form id="ownerSetupForm"><div class="field"><label>'+t("مفتاح التهيئة لمرة واحدة","کلید راه‌اندازی یک‌بارمصرف")+'</label><input name="bootstrapKey" type="password" required autocomplete="off"></div><div class="field"><label>'+t("اختر رمز المالك الجديد (8 أحرف أو أرقام على الأقل)","رمز مالک جدید را انتخاب کنید (حداقل ۸ نویسه یا رقم)")+'</label><input name="pin" type="password" required minlength="8" maxlength="100" autocomplete="new-password"></div><div class="field"><label>'+t("تأكيد رمز المالك","تأیید رمز مالک")+'</label><input name="confirm" type="password" required minlength="8" maxlength="100" autocomplete="new-password"></div><button class="btn full">'+t("حفظ رمزي والدخول","ذخیره رمز و ورود")+'</button></form><p class="foot">'+t("مفتاح التهيئة لا يُستخدم إلا مرة واحدة. بعد الإعداد، لن تحتاج إليه مجدداً.","کلید راه‌اندازی فقط یک بار استفاده می‌شود. پس از تنظیم، دیگر به آن نیاز ندارید.")+'</p>';
