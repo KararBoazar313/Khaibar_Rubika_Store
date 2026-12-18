@@ -75,13 +75,37 @@ function notifyMobile(title,body){
  const opts={body,icon:"./assets/khaibar-icon-192.png",badge:"./assets/khaibar-icon-192.png",tag:"khaibar-"+Date.now(),data:{url:"./"}};
  if("serviceWorker"in navigator)navigator.serviceWorker.getRegistration().then(reg=>reg?reg.showNotification(title,opts):new Notification(title,opts)).catch(()=>{});else{try{new Notification(title,opts)}catch(e){}}
 }
-async function enableMobileNotifications(){
- if(!("Notification"in window)){toast(t("هذا المتصفح لا يدعم إشعارات الهاتف","این مرورگر از اعلان پشتیبانی نمی‌کند"));return}
- const p=await Notification.requestPermission();toast(p==="granted"?t("تم تفعيل إشعارات المتجر على هذا الجهاز","اعلان‌های فروشگاه در این دستگاه فعال شد"):t("لم يتم السماح بالإشعارات","اجازه اعلان داده نشد"));
+function pushKeyBytes(value){
+ const text=String(value||"").replace(/-/g,"+").replace(/_/g,"/");
+ const raw=atob(text+"=".repeat((4-text.length%4)%4));
+ return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function enableMobileNotifications(role="BUYER",order=null){
+ try{
+  if(!("Notification"in window)||!("serviceWorker"in navigator)||!("PushManager"in window)){toast(t("هذا المتصفح لا يدعم إشعارات Push","این مرورگر از اعلان Push پشتیبانی نمی‌کند"));return}
+  if(!window.isSecureContext){toast(t("افتح المتجر عبر اتصال HTTPS آمن","فروشگاه را با اتصال امن HTTPS باز کنید"));return}
+  let permission=Notification.permission;if(permission!=="granted")permission=await Notification.requestPermission();
+  if(permission!=="granted"){toast(t("لم يتم السماح بالإشعارات من إعدادات المتصفح","اجازه اعلان در تنظیمات مرورگر داده نشد"));return}
+  const registration=await navigator.serviceWorker.register("./sw.js");
+  await navigator.serviceWorker.ready;
+  const config=await api("/push/config",{token:""});
+  if(!config.enabled||!config.publicKey)throw new Error(t("خدمة الإشعارات غير جاهزة على الخادم","سرویس اعلان روی سرور آماده نیست"));
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKeyBytes(config.publicKey)});
+  const payload={role:role,subscription:subscription.toJSON(),lang:lang};
+  if(role==="BUYER"){
+   let saved={};try{saved=JSON.parse(localStorage.getItem("kh_last_track")||"{}")}catch(e){}
+   const orderCode=order?.code||$("#trackCode")?.value.trim()||saved.code||"",contactValue=$("#trackContact")?.value.trim()||saved.contact||"";
+   if(!orderCode||!contactValue)throw new Error(t("افتح طلبك بكود الطلب ورقم التواصل أولاً","ابتدا سفارش را با کد سفارش و شماره تماس باز کنید"));
+   payload.code=orderCode;payload.contact=contactValue;
+  }
+  const result=await api("/push/subscribe",{method:"POST",token:role==="OWNER"?ownerToken():"",body:payload});
+  toast(result.pushTestSent?t("تم تفعيل الإشعارات على هذا الجهاز. تحقق من ظهور إشعار الاختبار.","اعلان‌ها در این دستگاه فعال شد؛ نمایش اعلان آزمایشی را بررسی کنید."):t("تم حفظ الاشتراك، لكن تعذر إرسال إشعار الاختبار حالياً.","اشتراک ذخیره شد، اما ارسال اعلان آزمایشی فعلاً انجام نشد."));
+ }catch(error){toast(error.message||t("تعذر تفعيل الإشعارات","فعال‌سازی اعلان انجام نشد"))}
 }
 function notifyEvents(events,side,code,silent=false){
  const key="kh_seen_"+side+"_"+String(code||"").replace(/\W/g,"");let seen=[];try{seen=JSON.parse(localStorage.getItem(key)||"[]")}catch(e){}
- for(const ev of (events||[]).slice().reverse()){if(!ev.id||seen.includes(ev.id))continue;seen.push(ev.id);const msg=lang==="ar"?ev.message_ar:ev.message_fa;notifyMobile(t("إشعار متجر خيبر","اعلان فروشگاه خیبر"),msg);if(!silent)toast(msg)}
+ for(const ev of (events||[]).slice().reverse()){if(!ev.id||seen.includes(ev.id))continue;seen.push(ev.id);const msg=lang==="ar"?ev.message_ar:ev.message_fa;if(!silent)toast(msg)}
  localStorage.setItem(key,JSON.stringify(seen.slice(-100)));
 }
 async function compressReceipt(file){
@@ -103,7 +127,7 @@ function buyerOrderCard(o){
  const steps='<div class="delivery-steps"><div class="delivery-step '+(stage>=1?"done":"active")+'"><i>✓</i><b>'+t("الطلب","سفارش")+'</b><small>'+t("تم التسجيل","ثبت شد")+'</small></div><div class="delivery-step '+(paid?"done":"active")+'"><i>✦</i><b>'+t("الدفع","پرداخت")+'</b><small>'+paymentLabel(o.paymentStatus)+'</small></div><div class="delivery-step '+(received?"done":(buyerReady&&sellerReady?"active":""))+'"><i>◈</i><b>'+t("الاستلام","دریافت")+'</b><small>'+t(received?"مكتمل":buyerReady&&sellerReady?"جاهز":"بانتظار الطرفين",received?"تکمیل شد":buyerReady&&sellerReady?"آماده":"در انتظار")+'</small></div></div>';
  const events=(o.events||[]).slice(0,4).map(ev=>'<div class="delivery-event"><i>✦</i><span>'+esc(lang==="ar"?ev.message_ar:ev.message_fa)+'</span></div>').join("");
  const resubmit=rejected?'<div class="field"><label>'+t("إرفاق إيصال جديد","پیوست رسید جدید")+'</label><input id="newReceiptInput" type="file" accept="image/jpeg,image/png,image/webp"><button class="delivery-action" type="button" data-buyer-resubmit>'+t("إعادة إرسال الإيصال","ارسال دوباره رسید")+'</button></div>':'';
- return '<section class="delivery-shell"><div class="delivery-head"><span class="delivery-kicker">KHAIBAR / LIVE DELIVERY</span><span class="delivery-status '+(received||paid?"ok":rejected||refunded?"warn":"")+'">'+(received?t("مكتمل","تکمیل شد"):paymentLabel(o.paymentStatus))+'</span></div><h3 class="delivery-title">'+headline+'</h3><p class="delivery-copy">'+copy+'</p>'+steps+timer+(action?'<div class="delivery-actions">'+action+'</div>':'')+resubmit+'<div class="delivery-glint"></div><div class="row"><span class="muted">'+t("رقم الطلب","کد سفارش")+'</span><b class="code">'+esc(o.code||"")+'</b></div><div class="row"><span class="muted">'+t("المبلغ","مبلغ")+'</span><b>'+money(o.amount)+'</b></div><div class="row"><span class="muted">'+t("الكمية","تعداد")+'</span><b>'+Number(o.quantity||1)+'</b></div>'+events+'<div class="delivery-actions"><button class="delivery-action secondary" id="enableNotifications">'+t("تفعيل إشعارات الهاتف","فعال‌سازی اعلان‌های تلفن")+'</button></div><p class="delivery-note">'+t("حالة طلبك محفوظة على الخادم ومرتبطة بكود الطلب ورقم التواصل. الإشعارات تعمل أثناء فتح صفحة المتابعة؛ إشعارات التطبيق المغلق تحتاج خدمة Push إضافية.","وضعیت سفارش روی سرور ذخیره شده است. اعلان‌ها هنگام باز بودن صفحه پیگیری کار می‌کنند؛ اعلان در حالت بسته بودن برنامه به سرویس Push جداگانه نیاز دارد.")+'</p></section>';
+ return '<section class="delivery-shell"><div class="delivery-head"><span class="delivery-kicker">KHAIBAR / LIVE DELIVERY</span><span class="delivery-status '+(received||paid?"ok":rejected||refunded?"warn":"")+'">'+(received?t("مكتمل","تکمیل شد"):paymentLabel(o.paymentStatus))+'</span></div><h3 class="delivery-title">'+headline+'</h3><p class="delivery-copy">'+copy+'</p>'+steps+timer+(action?'<div class="delivery-actions">'+action+'</div>':'')+resubmit+'<div class="delivery-glint"></div><div class="row"><span class="muted">'+t("رقم الطلب","کد سفارش")+'</span><b class="code">'+esc(o.code||"")+'</b></div><div class="row"><span class="muted">'+t("المبلغ","مبلغ")+'</span><b>'+money(o.amount)+'</b></div><div class="row"><span class="muted">'+t("الكمية","تعداد")+'</span><b>'+Number(o.quantity||1)+'</b></div>'+events+'<div class="delivery-actions"><button class="delivery-action secondary" id="enableNotifications">'+t("تفعيل إشعارات الهاتف حتى عند إغلاق المتجر","فعال‌سازی اعلان حتی هنگام بسته بودن فروشگاه")+'</button></div><p class="delivery-note">'+t("فعّل الإشعارات مرة واحدة لتصلك تحديثات طلبك على الهاتف حتى عندما تكون صفحة المتجر مغلقة. يجب السماح بإشعارات المتصفح.","اعلان‌ها را یک بار فعال کنید تا حتی هنگام بسته بودن فروشگاه، تغییرات سفارش روی تلفن دریافت شود. اجازه اعلان مرورگر لازم است.")+'</p></section>';
 }
 function adminOrderCard(o){
  const d=o.delivery||{},paid=o.paymentStatus==="PAID",received=!!d.received_at,expired=!!(d.expires_at&&Date.parse(d.expires_at)<=Date.now()),active=!!(d.expires_at&&!expired);
@@ -176,7 +200,7 @@ function deliveryPreview(){
  const deadline=new Date(Date.now()+300000).toISOString();
  return '<section class="admin-order"><div class="admin-order-top"><b>'+t("معاينة واجهة الدقائق","پیش‌نمایش رابط زمان‌سنج")+'</b><span class="pill red">DEMO</span></div><div class="admin-order-meta">'+t("هذه معاينة للتصميم فقط، وليست طلباً حقيقياً ولا تحفظ أي بيانات.","این فقط پیش‌نمایش طراحی است؛ سفارش واقعی نیست و هیچ داده‌ای ذخیره نمی‌کند.")+'</div><div class="admin-presence"><span class="ready"><i></i>'+t("المشتري: حاضر","خریدار: حاضر")+'</span><span class="ready"><i></i>'+t("المتجر: جاهز","فروشگاه: آماده")+'</span></div><div class="admin-countdown" data-timer-wrap><div><small>'+t("جلسة التنسيق · خمس دقائق","جلسه هماهنگی · پنج دقیقه")+'</small><span class="admin-timer-label" data-timer-label>'+t("الوقت المتبقي · معاينة","زمان باقی‌مانده · پیش‌نمایش")+'</span></div><strong data-countdown data-deadline="'+deadline+'">05:00</strong><div class="admin-timer-track"><i data-timer-progress style="width:100%"></i></div></div><p class="delivery-note">'+t("في الطلب الحقيقي يبدأ المؤقّت عند تأكيد حضور المشتري، ويُحدّث الطرفان حالة الجاهزية من حسابيهما.","در سفارش واقعی، زمان‌سنج با تأیید حضور خریدار آغاز می‌شود و هر دو طرف وضعیت آمادگی را از حساب خود ثبت می‌کنند.")+'</p></section>';
 }
-function orders(){return section(t("إدارة الطلبات المباشرة","مدیریت زنده سفارش‌ها"),t("كل طلب محفوظ على الخادم. وافق على الإيصال بعد التحقق من تطبيق البنك، ثم أكد جاهزية المتجر عند حضور المشتري.","همه سفارش‌ها روی سرور ذخیره می‌شوند. پس از بررسی برنامه بانکی رسید را تأیید کنید و هنگام حضور خریدار آمادگی فروشگاه را اعلام کنید."))+'<section class="card"><div class="row"><h3>'+t("الطلبات المحفوظة","سفارش‌های ذخیره‌شده")+'</h3><span class="pill red" id="adminOrderCount">—</span></div><p class="muted">'+t("بانتظار مراجعة الإيصال: ","در انتظار بررسی رسید: ")+'<b id="adminPendingCount">—</b></p><button class="btn soft full" id="refreshOrders">'+t("تحديث الطلبات","به‌روزرسانی سفارش‌ها")+'</button><button class="btn ghost full" id="enableAdminNotifications">'+t("تفعيل إشعارات المالك","فعال‌سازی اعلان‌های مالک")+'</button></section>'+deliveryPreview()+'<div id="remoteOrdersList"><div class="empty">'+t("جارٍ تحميل الطلبات المحفوظة...","در حال بارگذاری سفارش‌ها...")+'</div></div><div id="receiptViewer"></div>'}
+function orders(){return section(t("إدارة الطلبات المباشرة","مدیریت زنده سفارش‌ها"),t("كل طلب محفوظ على الخادم. وافق على الإيصال بعد التحقق من تطبيق البنك، ثم أكد جاهزية المتجر عند حضور المشتري.","همه سفارش‌ها روی سرور ذخیره می‌شوند. پس از بررسی برنامه بانکی رسید را تأیید کنید و هنگام حضور خریدار آمادگی فروشگاه را اعلام کنید."))+'<section class="card"><div class="row"><h3>'+t("الطلبات المحفوظة","سفارش‌های ذخیره‌شده")+'</h3><span class="pill red" id="adminOrderCount">—</span></div><p class="muted">'+t("بانتظار مراجعة الإيصال: ","در انتظار بررسی رسید: ")+'<b id="adminPendingCount">—</b></p><button class="btn soft full" id="refreshOrders">'+t("تحديث الطلبات","به‌روزرسانی سفارش‌ها")+'</button><button class="btn ghost full" id="enableAdminNotifications">'+t("تفعيل إشعارات المالك خارج الصفحة","فعال‌سازی اعلان مالک در پس‌زمینه")+'</button><p class="muted">'+t("تصلك تنبيهات الطلبات الجديدة وتغيّر حالتها حتى عندما لا تكون لوحة المتجر مفتوحة.","اعلان سفارش‌های تازه و تغییر وضعیت آن‌ها حتی هنگام بسته بودن پنل فروشگاه به شما می‌رسد.")+'</p></section>'+deliveryPreview()+'<div id="remoteOrdersList"><div class="empty">'+t("جارٍ تحميل الطلبات المحفوظة...","در حال بارگذاری سفارش‌ها...")+'</div></div><div id="receiptViewer"></div>'}
 function paymentState(s){return s==="paid"?t("مؤكد","تأییدشده"):s==="rejected"?t("مرفوض","ردشده"):t("بانتظار المراجعة","در انتظار بررسی")}
 let phraseMode="request";
 const phraseSets={
@@ -286,7 +310,7 @@ $("#main").addEventListener("click",async e=>{
  const receipt=e.target.closest("[data-receipt]");if(receipt){await showReceipt(receipt.dataset.receipt);return}
  const closeReceipt=e.target.closest("#closeReceipt");if(closeReceipt){const box=$("#receiptViewer");if(box)box.innerHTML="";return}
  const refresh=e.target.closest("#refreshOrders");if(refresh){await refreshAdminOrders();toast(t("تم تحديث الطلبات","سفارش‌ها به‌روزرسانی شدند"));return}
- const enable=e.target.closest("#enableNotifications,#enableAdminNotifications");if(enable){await enableMobileNotifications();return}
+ const ownerEnable=e.target.closest("#enableAdminNotifications");if(ownerEnable){await enableMobileNotifications("OWNER");return}const buyerEnable=e.target.closest("#enableNotifications");if(buyerEnable){await enableMobileNotifications("BUYER",currentBuyerOrder);return}
  const tab=e.target.closest("[data-phrase-tab]");if(tab){phraseMode=tab.dataset.phraseTab;render();return}
  const cp=e.target.closest("[data-copy]");if(cp){const p=phraseList[Number(cp.dataset.copy)];if(p){const v=p[lang];if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(()=>toast(t("تم النسخ","کپی شد"))).catch(()=>toast(v));else toast(v)}return}
  const remove=e.target.closest("[data-remove]");if(remove){const x=db.items.find(y=>y.id===remove.dataset.remove);if(x&&x.status==="available"){db.items=db.items.filter(y=>y.id!==x.id);save();render()}return}
