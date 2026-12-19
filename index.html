@@ -386,12 +386,11 @@ async function placeOrder(){
   const proof=await compressReceipt(file);
   const unit=qty>=Number(db.settings.wholesaleFrom)?Number(db.settings.wholesale):Number(db.settings.retail);
   const result=await api("/orders",{method:"POST",body:{product:t("حسابات روبیکا × "+qty,"حساب روبیکا × "+qty),buyer:String(d.get("name")||"").trim(),contact:String(d.get("contact")||"").trim(),recoveryPin:pin,quantity:qty,unitAmount:unit,amount:qty*unit,receiptData:proof.data,receiptMime:proof.mime}});
-  const contactValue=String(d.get("contact")||"").trim();localStorage.setItem("kh_last_track",JSON.stringify({code:result.code,contact:contactValue}));
-  modal.remove();page="track";render();
+  const contactValue=String(d.get("contact")||"").trim();
+  modal.remove();
   $("#main").insertAdjacentHTML("afterbegin",'<section class="delivery-shell"><div class="delivery-kicker">KHAIBAR / ORDER CREATED</div><h2 class="delivery-title">'+t("تم تسجيل طلبك بنجاح","سفارش شما با موفقیت ثبت شد")+'</h2><p class="delivery-copy">'+t("انسخ كود الطلب واحفظه. يمكنك استرجاعه لاحقاً برقم التواصل ورمز الاسترجاع.","کد سفارش را کپی و نگهداری کنید؛ بعداً با شماره تماس و رمز بازیابی هم می‌توانید آن را بازیابی کنید.")+'</p><div class="order-code-pill"><b>'+esc(result.code)+'</b><button type="button" class="copy-btn" data-copy-text="'+esc(result.code)+'">'+t("نسخ الكود","کپی کد")+' ⧉</button></div><p class="order-code-warning">⚠ '+t("احتفظ بالكود في مكان آمن ولا تشاركه مع أحد.","کد را در جای امن نگه دارید و با کسی به اشتراک نگذارید.")+'</p></section>');
-  if($("#trackCode"))$("#trackCode").value=result.code;if($("#trackContact"))$("#trackContact").value=contactValue;
-  toast(t("تم تسجيل الطلب ورفع الإيصال بنجاح","سفارش ثبت شد و رسید با موفقیت بارگذاری شد"),true);
-  if($("#trackResult"))showTrack(true);
+  await copyText(result.code,t("تم نسخ كود الطلب؛ أدخله يدوياً في خانة التتبع","کد سفارش کپی شد؛ آن را دستی در بخش پیگیری وارد کنید"));
+  toast(t("تم تسجيل الطلب بنجاح. أدخل الكود يدوياً في خانة التتبع عند الحاجة.","سفارش با موفقیت ثبت شد. در صورت نیاز کد را دستی در بخش پیگیری وارد کنید."),true);
   const pinField=$("#confirmRecoveryPin");if(pinField)pinField.value="";
   orderSubmitting=false;
  }catch(err){
