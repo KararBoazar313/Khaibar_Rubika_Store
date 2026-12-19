@@ -1,4 +1,4 @@
-const CACHE = "khaibar-rubika-v15";
+const CACHE = "khaibar-rubika-v16";
 const FILES = ["./", "./index.html", "./manifest.json", "./assets/khaibar-logo.svg", "./assets/khaibar-icon-192.png"];
 
 self.addEventListener("install", event => {
