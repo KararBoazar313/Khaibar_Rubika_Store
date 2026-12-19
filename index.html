@@ -67,10 +67,8 @@ let currentBuyerOrder=null, remoteOrders=[], pollTimer=null, timerTicker=null, a
 const OWNER_SESSION_KEY="kh_store_owner_session",OWNER_EXPIRY_KEY="kh_store_owner_expires";
 let activeOwnerToken="";
 function clearOwnerSession(){activeOwnerToken="";sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
-function ownerToken(){
- if(!activeOwnerToken){sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
- return activeOwnerToken;
-}
+function ownerToken(){return activeOwnerToken}
+clearOwnerSession();
 function saveOwnerSession(session){
  const token=String(session?.sessionToken||"");
  if(!token)throw new Error(t("لم تصل جلسة المالك من الخادم","نشست مالک از سرور دریافت نشد"));
@@ -179,7 +177,7 @@ async function compressReceipt(file){
 
 function paymentLabel(v){return v==="PAID"?t("تم قبول الإيصال","رسید تأیید شد"):v==="REJECTED"?t("الإيصال مرفوض","رسید رد شد"):v==="REFUNDED"?t("تم رد المبلغ","مبلغ بازپرداخت شد"):t("بانتظار مراجعة الإيصال","در انتظار بررسی رسید")}
 function deliveryCountdown(expires){if(!expires)return"05:00";const left=Math.max(0,Math.ceil((Date.parse(expires)-Date.now())/1000));return String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0")}
-function startPolling(){if(pollTimer)clearInterval(pollTimer);if(timerTicker)clearInterval(timerTicker);if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true);pollTimer=setInterval(()=>{loadStoreSettings(true);if(page==="track"&&currentBuyerOrder&&($("#trackCode")?.value.trim()||"").toUpperCase()===currentBuyerOrder.code&&($("#trackContact")?.value.trim()||""))showTrack(true);else if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true);if(isAdmin()&&page==="inventory")refreshAdminItems(true)},5000);timerTicker=setInterval(()=>{$("[data-countdown]").forEach(el=>{const deadline=Date.parse(el.dataset.deadline||"");if(!Number.isFinite(deadline))return;const sec=Math.max(0,Math.ceil((deadline-Date.now())/1000));el.textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");const wrap=el.closest("[data-timer-wrap]"),bar=wrap?.querySelector("[data-timer-progress]");if(bar)bar.style.width=Math.max(0,Math.min(100,sec/300*100))+"%";if(wrap){wrap.classList.toggle("expired",sec===0);const label=wrap.querySelector("[data-timer-label]");if(label&&sec===0)label.textContent=t("انتهت المهلة","مهلت هماهنگی پایان یافت")}});const ring=$("#deliveryRing"),el=$("#deliveryCountdown");if(ring&&el){const sec=Math.max(0,Math.ceil((Date.parse(el.dataset.deadline||"")-Date.now())/1000));ring.style.setProperty("--timer-progress",((300-sec)/300*100)+"%")}},1000)}
+function startPolling(){if(pollTimer)clearInterval(pollTimer);if(timerTicker)clearInterval(timerTicker);if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(false);pollTimer=setInterval(()=>{loadStoreSettings(true);if(page==="track"&&currentBuyerOrder&&($("#trackCode")?.value.trim()||"").toUpperCase()===currentBuyerOrder.code&&($("#trackContact")?.value.trim()||""))showTrack(true);else if(isAdmin()&&(page==="orders"||page==="dashboard"))refreshAdminOrders(true);if(isAdmin()&&page==="inventory")refreshAdminItems(true)},5000);timerTicker=setInterval(()=>{$("[data-countdown]").forEach(el=>{const deadline=Date.parse(el.dataset.deadline||"");if(!Number.isFinite(deadline))return;const sec=Math.max(0,Math.ceil((deadline-Date.now())/1000));el.textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");const wrap=el.closest("[data-timer-wrap]"),bar=wrap?.querySelector("[data-timer-progress]");if(bar)bar.style.width=Math.max(0,Math.min(100,sec/300*100))+"%";if(wrap){wrap.classList.toggle("expired",sec===0);const label=wrap.querySelector("[data-timer-label]");if(label&&sec===0)label.textContent=t("انتهت المهلة","مهلت هماهنگی پایان یافت")}});const ring=$("#deliveryRing"),el=$("#deliveryCountdown");if(ring&&el){const sec=Math.max(0,Math.ceil((Date.parse(el.dataset.deadline||"")-Date.now())/1000));ring.style.setProperty("--timer-progress",((300-sec)/300*100)+"%")}},1000)}
 function buyerOrderCard(o){
  const d=o.delivery||{},paid=o.paymentStatus==="PAID",rejected=o.paymentStatus==="REJECTED",refunded=o.paymentStatus==="REFUNDED",received=!!d.received_at,expired=!!(d.expires_at&&Date.parse(d.expires_at)<=Date.now()),buyerReady=!!d.buyer_ready_at,sellerReady=!!d.seller_ready_at,active=!!(d.expires_at&&!expired);
  let stage=received?3:(paid?2:1),headline=received?t("تم تأكيد الاستلام بنجاح","دریافت سفارش با موفقیت تأیید شد"):refunded?t("تم تسجيل رد المبلغ","بازپرداخت ثبت شد"):rejected?t("تعذر قبول الإيصال","رسید پرداخت تأیید نشد"):paid?t("تم قبول الدفع","پرداخت تأیید شد"):t("طلبك قيد المراجعة","سفارش شما در انتظار بررسی است");
@@ -209,7 +207,7 @@ async function refreshAdminOrders(silent=false){
  try{const data=await api("/admin/orders?limit=50");remoteOrders=data.orders||[];const list=$("#remoteOrdersList");if(list)list.innerHTML=remoteOrders.length?remoteOrders.map(adminOrderCard).join(""):'<div class="empty">'+t("لا توجد طلبات محفوظة حالياً.","در حال حاضر سفارشی ثبت نشده است.")+'</div>';
   for(const o of remoteOrders)notifyEvents(o.events||[],"owner",o.code,silent);
   const c=$("#adminOrderCount");if(c)c.textContent=String(remoteOrders.length);const p=$("#adminPendingCount");if(p)p.textContent=String(remoteOrders.filter(o=>o.paymentStatus==="PENDING_REVIEW").length);const dashCount=$("#dashOrderCount");if(dashCount)dashCount.textContent=String(remoteOrders.length);const dashPending=$("#dashPendingCount");if(dashPending)dashPending.textContent=String(remoteOrders.filter(o=>o.paymentStatus==="PENDING_REVIEW").length);const dashReceived=$("#dashReceivedCount");if(dashReceived)dashReceived.textContent=String(remoteOrders.filter(o=>o.fulfillmentStatus==="RECEIVED").length);const dashRefund=$("#dashRefundCount");if(dashRefund)dashRefund.textContent=String(remoteOrders.filter(o=>o.paymentStatus==="REFUNDED").length);const dashStock=$("#dashStockCount");if(dashStock)dashStock.textContent=storeInventory.managed?String(storeInventory.availableUnits):t("غير محدد","تنظیم‌نشده");
- }catch(e){const list=$("#remoteOrdersList");if(list&&!remoteOrders.length)list.innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
+ }catch(e){const list=$("#remoteOrdersList");if(list)list.innerHTML=(remoteOrders.length?remoteOrders.map(adminOrderCard).join(""):"")+'<div class="notice">'+t("تعذر تحديث الطلبات من الخادم: ","خطا در دریافت سفارش‌ها از سرور: ")+esc(e.message)+'</div>';if(!silent)toast(e.message)}
  finally{adminRefreshBusy=false}
 }
 async function showReceipt(id){
@@ -338,14 +336,14 @@ function wire(){const qty=$("#qty");if(qty){qty.addEventListener("input",()=>{if
 async function adminSubmit(e){
  e.preventDefault();const pin=String(new FormData(e.currentTarget).get("pin")||"");
  if(pin.length<8){toast(t("رمز المالك يجب أن يتكون من 8 أحرف أو أرقام على الأقل","رمز مالک باید حداقل ۸ نویسه یا رقم داشته باشد"));return}
- try{const r=await api("/admin/auth",{method:"POST",token:"",body:{pin}});saveOwnerSession(r);try{await migrateLegacySettingsIfNeeded()}catch(syncError){console.warn("Legacy settings migration failed",syncError.message)}page="dashboard";render();toast(t("تم تسجيل دخول المالك","ورود مالک انجام شد"))}
+ try{const r=await api("/admin/auth",{method:"POST",token:"",body:{pin}});saveOwnerSession(r);try{await migrateLegacySettingsIfNeeded()}catch(syncError){console.warn("Legacy settings migration failed",syncError.message)}page="orders";render();toast(t("تم تسجيل دخول المالك","ورود مالک انجام شد"))}
  catch(err){toast(err.message)}
 }
 async function ownerSetupSubmit(e){
  e.preventDefault();const d=new FormData(e.currentTarget),bootstrapKey=String(d.get("bootstrapKey")||""),pin=String(d.get("pin")||""),confirm=String(d.get("confirm")||"");
  if(pin.length<8){toast(t("اختر رمزاً من 8 أحرف أو أرقام على الأقل","رمزی با حداقل ۸ نویسه یا رقم انتخاب کنید"));return}
  if(pin!==confirm){toast(t("تأكيد الرمز غير مطابق","تأیید رمز یکسان نیست"));return}
- try{const r=await api("/admin/setup",{method:"POST",token:"",body:{bootstrapKey,pin}});saveOwnerSession(r);page="dashboard";render();toast(t("تم إنشاء رمز المالك الخاص بك","رمز مالک شما با موفقیت ساخته شد"))}
+ try{const r=await api("/admin/setup",{method:"POST",token:"",body:{bootstrapKey,pin}});saveOwnerSession(r);page="orders";render();toast(t("تم إنشاء رمز المالك الخاص بك","رمز مالک شما با موفقیت ساخته شد"))}
  catch(err){toast(err.message)}
 }
 async function loadOwnerAuthState(){
@@ -380,7 +378,7 @@ async function placeOrder(){
  try{
   const proof=await compressReceipt(file);
   const unit=qty>=Number(db.settings.wholesaleFrom)?Number(db.settings.wholesale):Number(db.settings.retail);
-  const result=await api("/orders",{method:"POST",body:{product:t("حسابات روبیکا × "+qty,"حساب روبیکا × "+qty),buyer:String(d.get("name")||"").trim(),contact:String(d.get("contact")||"").trim(),recoveryPin:pin,quantity:qty,unitAmount:unit,amount:qty*unit,receiptData:proof.data,receiptMime:proof.mime}});
+  const result=await api("/orders",{method:"POST",token:"",body:{product:t("حسابات روبیکا × "+qty,"حساب روبیکا × "+qty),buyer:String(d.get("name")||"").trim(),contact:String(d.get("contact")||"").trim(),recoveryPin:pin,quantity:qty,unitAmount:unit,amount:qty*unit,receiptData:proof.data,receiptMime:proof.mime}});
   const contactValue=String(d.get("contact")||"").trim();
   modal.remove();
   const successModal=document.createElement("div");successModal.className="order-confirm-backdrop";successModal.id="orderCreatedModal";successModal.innerHTML='<section class="order-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="orderCreatedTitle"><small class="delivery-kicker">KHAIBAR / ORDER CREATED</small><h3 id="orderCreatedTitle">'+t("تم تسجيل طلبك بنجاح","سفارش شما با موفقیت ثبت شد")+'</h3><p>'+t("انسخ كود الطلب الآن. بعد إغلاق هذه النافذة لن يظهر أسفل صفحة الشراء؛ أدخله بنفسك في خانة التتبع عندما تريد المتابعة.","اکنون کد سفارش را کپی کنید. پس از بستن این پنجره، کد زیر صفحه خرید باقی نمی‌ماند؛ هر زمان خواستید پیگیری کنید، آن را دستی وارد کنید.")+'</p><div class="order-code-box"><small>'+t("كود الطلب الخاص بك","کد سفارش شما")+'</small><div class="order-code-pill"><b>'+esc(result.code)+'</b><button type="button" class="copy-btn" data-copy-text="'+esc(result.code)+'">'+t("نسخ الكود","کپی کد")+' ⧉</button></div></div><p class="order-code-warning">⚠ '+t("احتفظ بالكود في مكان آمن ولا تشاركه مع أحد.","کد را در جای امن نگه دارید و با کسی به اشتراک نگذارید.")+'</p><button type="button" class="btn full" data-dismiss-created>'+t("تمام","باشه")+'</button></section>';document.body.appendChild(successModal);
