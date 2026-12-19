@@ -477,11 +477,23 @@ async function showBuyerHistory(){
   el.innerHTML='<h3>'+t("سجل مشترياتك","سوابق خرید شما")+'</h3>'+result.orders.map(o=>'<article class="history-order"><div class="history-order-top"><b>'+esc(o.product||t("طلب خيبر","سفارش خیبر"))+'</b><span class="pill">'+paymentLabel(o.paymentStatus)+'</span></div><div class="row"><span class="muted">'+t("التاريخ","تاریخ")+'</span><b>'+esc(o.createdAt||"")+'</b></div><div class="row"><span class="muted">'+t("الكمية والمبلغ","تعداد و مبلغ")+'</span><b>'+Number(o.quantity||1)+' · '+money(o.amount)+'</b></div><div class="order-code-pill"><b>'+esc(o.code)+'</b><button type="button" class="copy-btn" data-copy-text="'+esc(o.code)+'">'+t("نسخ الكود","کپی کد")+' ⧉</button></div><div class="actions"><button type="button" class="btn soft full" data-track-order="'+esc(o.code)+'" data-track-contact="'+esc(contactValue)+'" data-guided-action="open-track">'+t("فتح متابعة هذا الطلب","پیگیری این سفارش")+'</button></div></article>').join("");
  }catch(error){el.innerHTML='<div class="notice">'+esc(error.message)+'</div>'}
 }
+async function attachBuyerPushToOrder(order,contactValue){
+ if(localStorage.getItem("kh_store_push_enabled")!=="1"||!order?.code||!contactValue||Notification.permission!=="granted"||!("serviceWorker"in navigator))return;
+ const key="kh_push_order_subscribed_"+order.code;
+ if(localStorage.getItem(key)==="1")return;
+ try{
+  const registration=await navigator.serviceWorker.getRegistration();
+  const subscription=await registration?.pushManager.getSubscription();
+  if(!subscription)return;
+  await api("/push/subscribe",{method:"POST",token:"",body:{role:"BUYER",subscription:subscription.toJSON(),lang:lang,code:order.code,contact:contactValue}});
+  localStorage.setItem(key,"1");
+ }catch(error){console.warn("Order notification linking failed",error?.message||error)}
+}
 async function showTrack(silent=false){
  const code=($("#trackCode")?.value.trim()||"").toUpperCase(),contactValue=$("#trackContact")?.value.trim()||"",el=$("#trackResult");
  if(!code||!contactValue){if(el)el.innerHTML='<div class="empty">'+t("أدخل الكود ورقم التواصل أولاً.","ابتدا کد سفارش و شماره تماس را وارد کنید.")+'</div>';return}
  if(buyerRefreshBusy)return;buyerRefreshBusy=true;
- try{const r=await api("/orders/lookup",{method:"POST",body:{code,contact:contactValue}});currentBuyerOrder=r.order;localStorage.setItem("kh_last_track",JSON.stringify({contact:contactValue}));notifyEvents(r.order.events||[],"buyer",r.order.code,silent);if(el)el.innerHTML=buyerOrderCard(r.order)}
+ try{const r=await api("/orders/lookup",{method:"POST",body:{code,contact:contactValue}});currentBuyerOrder=r.order;localStorage.setItem("kh_last_track",JSON.stringify({contact:contactValue}));await attachBuyerPushToOrder(r.order,contactValue);notifyEvents(r.order.events||[],"buyer",r.order.code,silent);if(el)el.innerHTML=buyerOrderCard(r.order)}
  catch(e){if(!silent){currentBuyerOrder=null;if(el)el.innerHTML='<div class="notice">'+esc(e.message)+'</div>'}}
  finally{buyerRefreshBusy=false}
 }
