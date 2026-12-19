@@ -372,7 +372,7 @@ async function placeOrder(){
  if(orderSubmitting)return;
  const f=$("#buyForm"),modal=$("#orderConfirmModal");if(!f||!modal)return;
  const agree=modal.querySelector("[data-confirm-order]"),d=new FormData(f),pin=String($("#confirmRecoveryPin")?.value||""),pin2=String($("#confirmRecoveryPin2")?.value||""),file=d.get("proof"),qty=Math.max(1,Math.min(99,Number(d.get("qty"))||1));
- if(!/^\\d{6}$/.test(pin)){toast(t("أدخل رمز استرجاع مكوّناً من 6 أرقام","یک رمز بازیابی ۶ رقمی وارد کنید"));$("#confirmRecoveryPin")?.focus();return}if(pin!==pin2){toast(t("رمز الاسترجاع وتأكيده غير متطابقين","رمز بازیابی و تأیید آن یکسان نیستند"));$("#confirmRecoveryPin2")?.focus();return}
+ if(!/^\d{6}$/.test(pin)){toast(t("أدخل رمز استرجاع مكوّناً من 6 أرقام","یک رمز بازیابی ۶ رقمی وارد کنید"));$("#confirmRecoveryPin")?.focus();return}if(pin!==pin2){toast(t("رمز الاسترجاع وتأكيده غير متطابقين","رمز بازیابی و تأیید آن یکسان نیستند"));$("#confirmRecoveryPin2")?.focus();return}
  orderSubmitting=true;if(agree){agree.disabled=true;agree.textContent=t("جارٍ تجهيز الإيصال وإرسال الطلب...","در حال آماده‌سازی رسید و ارسال سفارش...")}toast(t("جارٍ ضغط صورة الإيصال ورفعها بأمان...","در حال فشرده‌سازی و بارگذاری امن رسید..."));
  try{
   const proof=await compressReceipt(file);
