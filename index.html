@@ -65,21 +65,16 @@ let storeInventory={managed:false,availableUnits:0,reservedUnits:0,soldUnits:0};
 const API_BASE="https://khaybar-orders-api.boazarkarar5.workers.dev";
 let currentBuyerOrder=null, remoteOrders=[], pollTimer=null, timerTicker=null, adminRefreshBusy=false, buyerRefreshBusy=false;
 const OWNER_SESSION_KEY="kh_store_owner_session",OWNER_EXPIRY_KEY="kh_store_owner_expires";
-function clearOwnerSession(){sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
+let activeOwnerToken="";
+function clearOwnerSession(){activeOwnerToken="";sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
 function ownerToken(){
- let token=sessionStorage.getItem(OWNER_SESSION_KEY)||localStorage.getItem(OWNER_SESSION_KEY)||"";
- const expiry=Number(localStorage.getItem(OWNER_EXPIRY_KEY)||0);
- if(expiry&&Date.now()>=expiry){clearOwnerSession();return ""}
- if(token&&!sessionStorage.getItem(OWNER_SESSION_KEY))sessionStorage.setItem(OWNER_SESSION_KEY,token);
- return token;
+ if(!activeOwnerToken){sessionStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_SESSION_KEY);localStorage.removeItem(OWNER_EXPIRY_KEY)}
+ return activeOwnerToken;
 }
 function saveOwnerSession(session){
  const token=String(session?.sessionToken||"");
  if(!token)throw new Error(t("لم تصل جلسة المالك من الخادم","نشست مالک از سرور دریافت نشد"));
- const expiry=Date.parse(session.expiresAt||"")||Date.now()+7*24*60*60*1000;
- sessionStorage.setItem(OWNER_SESSION_KEY,token);
- localStorage.setItem(OWNER_SESSION_KEY,token);
- localStorage.setItem(OWNER_EXPIRY_KEY,String(expiry));
+ activeOwnerToken=token;
 }
 async function loadStoreSettings(silent=true){if(settingsRefreshBusy)return;settingsRefreshBusy=true;try{const r=await api("/store/settings",{token:""}),nextSettings=Object.assign({},defaults,r.settings||{}),nextInventory=Object.assign({managed:false,availableUnits:0,reservedUnits:0,soldUnits:0},r.inventory||{}),changed=JSON.stringify(db.settings)!==JSON.stringify(nextSettings)||JSON.stringify(storeInventory)!==JSON.stringify(nextInventory);db.settings=nextSettings;storeInventory=nextInventory;if(changed){save();sharedRenderPending=true}if(sharedRenderPending&&!$("#main form:focus-within")){sharedRenderPending=false;render()}}catch(e){if(!silent)console.warn("Store settings could not be refreshed",e.message)}finally{settingsRefreshBusy=false}}
 async function refreshAdminItems(silent=true){if(!isAdmin()||itemsRefreshBusy)return;itemsRefreshBusy=true;try{let result=await api("/admin/items"),legacy=Array.isArray(db.items)?db.items.filter(x=>x&&String(x.number||"").trim()):[];if(legacy.length){for(let i=0;i<legacy.length;i+=500){result=await api("/admin/items",{method:"POST",body:{items:legacy.slice(i,i+500).map(x=>({id:String(x.id||""),number:String(x.number||"").trim(),note:String(x.note||"").trim(),status:["available","reserved","sold"].includes(x.status)?x.status:"available"})),mergeOnlyMissing:true}})}db.items=[];save()}const next=Array.isArray(result.items)?result.items:[],changed=JSON.stringify(remoteItems)!==JSON.stringify(next);remoteItems=next;if(changed&&page==="inventory"&&!$("#itemForm:focus-within"))render()}catch(e){if(!silent)toast(e.message||"تعذر تحميل المخزون المشترك")}finally{itemsRefreshBusy=false}}
