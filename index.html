@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<!-- KHAIBAR_BUILD_V25 -->
+<!-- KHAIBAR_BUILD_V26 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#09090d">
@@ -42,6 +42,9 @@
 .handoff-owner-panel .field,.handoff-buyer-panel .field{margin:4px 0 10px}
 .handoff-owner-panel>small{display:block;line-height:1.8;margin-top:8px;color:#c5bdc8}
 .handoff-buyer-panel .field input{text-align:center;direction:ltr;letter-spacing:8px;font-size:21px;font-weight:900}
+
+.store-push-card{border:1px solid #8a3445;background:radial-gradient(ellipse at 100% 0,#7a20343a,transparent 58%),linear-gradient(145deg,#24131b,#111117);box-shadow:0 12px 30px #0005}
+.store-push-enabled{margin:10px 0;padding:12px 14px;border:1px solid #347a53;border-radius:15px;background:#10261b;color:#9be7b4;font-size:10px;font-weight:900}
 </style>
 </head>
 <body>
@@ -129,7 +132,7 @@ function pushKeyBytes(value){
  const raw=atob(text+"=".repeat((4-text.length%4)%4));
  return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
-async function enableMobileNotifications(role="BUYER",order=null){
+async function enableMobileNotifications(role="BUYER",order=null,scope="ORDER"){
  try{
   if(role==="OWNER"){
    if(!ownerToken())throw new Error(t("انتهت جلسة المالك. ادخل برمزك أولاً ثم فعّل الإشعارات.","نشست مالک پایان یافته است. ابتدا وارد شوید و سپس اعلان‌ها را فعال کنید."));
@@ -147,12 +150,15 @@ async function enableMobileNotifications(role="BUYER",order=null){
   if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKeyBytes(config.publicKey)});
   const payload={role:role,subscription:subscription.toJSON(),lang:lang};
   if(role==="BUYER"){
-   let saved={};try{saved=JSON.parse(localStorage.getItem("kh_last_track")||"{}")}catch(e){}
-   const orderCode=order?.code||$("#trackCode")?.value.trim()||"",contactValue=$("#trackContact")?.value.trim()||saved.contact||"";
-   if(!orderCode||!contactValue)throw new Error(t("افتح طلبك بكود الطلب ورقم التواصل أولاً","ابتدا سفارش را با کد سفارش و شماره تماس باز کنید"));
-   payload.code=orderCode;payload.contact=contactValue;
-  }
-  const result=await api("/push/subscribe",{method:"POST",token:role==="OWNER"?ownerToken():"",body:payload});
+   if(scope==="STORE"){payload.scope="STORE"}
+   else{
+    let saved={};try{saved=JSON.parse(localStorage.getItem("kh_last_track")||"{}")}catch(e){}
+    const orderCode=order?.code||$("#trackCode")?.value.trim()||"",contactValue=$("#trackContact")?.value.trim()||saved.contact||"";
+    if(!orderCode||!contactValue)throw new Error(t("افتح طلبك بكود الطلب ورقم التواصل أولاً","ابتدا سفارش را با کد سفارش و شماره تماس باز کنید"));
+    payload.code=orderCode;payload.contact=contactValue;
+   }
+  }  const result=await api("/push/subscribe",{method:"POST",token:role==="OWNER"?ownerToken():"",body:payload});
+  if(role==="BUYER"&&scope==="STORE")localStorage.setItem("kh_store_push_enabled","1");
   toast(result.pushTestSent?t("تم تفعيل الإشعارات على هذا الجهاز. تحقق من ظهور إشعار الاختبار.","اعلان‌ها در این دستگاه فعال شد؛ نمایش اعلان آزمایشی را بررسی کنید."):t("تم حفظ الاشتراك، لكن تعذر إرسال إشعار الاختبار حالياً.","اشتراک ذخیره شد، اما ارسال اعلان آزمایشی فعلاً انجام نشد."));
  }catch(error){toast(error.message||t("تعذر تفعيل الإشعارات","فعال‌سازی اعلان انجام نشد"))}
 }
@@ -283,7 +289,14 @@ async function copyText(value,label){const text=String(value??"").trim();if(!tex
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function section(title,sub){return '<div class="section-head"><small>KHAIBAR / RUBIKA</small><h2>'+title+'</h2><p>'+sub+'</p></div>'}
 function hero(){return '<section class="hero"><div class="hero-row"><div><div class="hero-kicker">✦ KHAIBAR RUBIKA STORE</div><h1>'+t("حساب روبیکا، خرید ساده و مطمئن","خرید آسان حساب روبیکا")+'</h1><p>'+t("اختر الكمية، أرسل إيصال الدفع، وتابع طلبك من هاتفك.","تعداد را انتخاب کنید، رسید پرداخت را بفرستید و سفارش را پیگیری کنید.")+'</p></div><img class="hero-logo" src="assets/khaibar-logo.svg" alt="Khaibar"></div><div class="price-grid"><div class="price-card"><span>'+t("سعر الحساب المفرد","قیمت هر حساب")+'</span><strong>'+money(db.settings.retail)+'</strong><em> / '+t("للحساب","تکی")+'</em></div><div class="price-card"><span>'+t("سعر الجملة (من "+db.settings.wholesaleFrom+" حسابات)","قیمت عمده (از "+db.settings.wholesaleFrom+" حساب)")+'</span><strong>'+money(db.settings.wholesale)+'</strong><em> / '+t("للحساب","هر حساب")+'</em></div></div></section>'}
-function home(){return hero()+'<div class="quick-grid"><button class="quick" data-go="shop">'+ico("bag")+'<b>'+t("اطلب حساباً","خرید حساب")+'</b><small>'+t("اختر العدد واعرف المبلغ فوراً","انتخاب تعداد و محاسبه فوری قیمت")+'</small></button><button class="quick" data-go="track">'+ico("search")+'<b>'+t("تتبّع طلبك","پیگیری سفارش")+'</b><small>'+t("أدخل رمز التتبع ذي 8 أرقام","کد پیگیری ۸ رقمی را وارد کنید")+'</small></button></div><section class="card"><div class="row"><h3>'+t("أسعار واضحة","قیمت‌های شفاف")+'</h3><span class="pill red">'+t("تومان","تومان")+'</span></div><p class="muted">'+t("المفرد "+Number(db.settings.retail).toLocaleString("ar")+" تومان لكل حساب. الجملة "+Number(db.settings.wholesale).toLocaleString("ar")+" تومان لكل حساب عند شراء "+db.settings.wholesaleFrom+" حسابات أو أكثر.","قیمت تکی هر حساب "+Number(db.settings.retail).toLocaleString("fa")+" تومان است. برای خرید "+db.settings.wholesaleFrom+" حساب یا بیشتر، قیمت هر حساب "+Number(db.settings.wholesale).toLocaleString("fa")+" تومان است.")+'</p><button class="btn full" data-go="shop">'+t("الانتقال إلى المتجر","رفتن به فروشگاه")+'</button></section>'+storeCopy()+'<p class="foot">'+t("الطلبات تُحفظ على خادم المتجر. الدفع في هذه النسخة بتحويل بنكي ومراجعة يدوية؛ لم يتم ربط بوابة دفع إلكترونية تلقائية بعد.","سفارش‌ها روی سرور فروشگاه ذخیره می‌شوند. پرداخت در این نسخه با انتقال بانکی و بررسی دستی است؛ هنوز درگاه پرداخت آنلاین خودکار متصل نشده است.")+'</p>'}const storeMessages={
+function home(){
+ const pushEnabled=localStorage.getItem("kh_store_push_enabled")==="1";
+ const notice=pushEnabled
+ ?'<div class="store-push-enabled"><span>✓ '+t("إشعارات المتجر مفعّلة على هذا الجهاز","اعلان‌های فروشگاه در این دستگاه فعال است")+'</span></div>'
+ :'<section class="card store-push-card"><div class="row"><b>'+t("ابقَ على اطلاع بتحديثات خيبر","از به‌روزرسانی‌های خیبر باخبر بمانید")+'</b><span class="pill red">PUSH</span></div><p class="muted">'+t("فعّل إشعارات المتجر من الآن على هذا الجهاز، من دون انتظار تسجيل طلب أو قبول الدفع.","اعلان‌های فروشگاه را همین حالا در این دستگاه فعال کنید؛ نیازی به ثبت سفارش یا تأیید پرداخت نیست.")+'</p><button class="btn full" id="enableStoreNotifications">'+t("تفعيل إشعارات الهاتف","فعال‌سازی اعلان‌های تلفن")+'</button></section>';
+ return hero()+notice+'<div class="quick-grid"><button class="quick" data-go="shop">'+ico("bag")+'<b>'+t("اطلب حساباً","خرید حساب")+'</b><small>'+t("اختر العدد واعرف المبلغ فوراً","انتخاب تعداد و محاسبه فوری قیمت")+'</small></button><button class="quick" data-go="track">'+ico("search")+'<b>'+t("تتبّع طلبك","پیگیری سفارش")+'</b><small>'+t("أدخل رمز التتبع ذي 8 أرقام","کد پیگیری ۸ رقمی را وارد کنید")+'</small></button></div><section class="card"><div class="row"><h3>'+t("أسعار واضحة","قیمت‌های شفاف")+'</h3><span class="pill red">'+t("تومان","تومان")+'</span></div><p class="muted">'+t("المفرد "+Number(db.settings.retail).toLocaleString("ar")+" تومان لكل حساب. الجملة "+Number(db.settings.wholesale).toLocaleString("ar")+" تومان لكل حساب عند شراء "+db.settings.wholesaleFrom+" حسابات أو أكثر.","قیمت تکی هر حساب "+Number(db.settings.retail).toLocaleString("fa")+" تومان است. برای خرید "+db.settings.wholesaleFrom+" حساب یا بیشتر، قیمت هر حساب "+Number(db.settings.wholesale).toLocaleString("fa")+" تومان است.")+'</p><button class="btn full" data-go="shop">'+t("الانتقال إلى المتجر","رفتن به فروشگاه")+'</button></section>'+storeCopy()+'<p class="foot">'+t("الطلبات تُحفظ على خادم المتجر. الدفع في هذه النسخة بتحويل بنكي ومراجعة يدوية؛ لم يتم ربط بوابة دفع إلكترونية تلقائية بعد.","سفارش‌ها روی سرور فروشگاه ذخیره می‌شوند. پرداخت در این نسخه با انتقال بانکی و بررسی دستی است؛ هنوز درگاه پرداخت آنلاین خودکار متصل نشده است.")+'</p>';
+}
+const storeMessages={
 ar:["نشكر زيارتكم لمتجر خيبر. نحرص على عرض معلومات الطلب والأسعار بوضوح.","نسعى إلى جعل خطوات الطلب سهلة ومفهومة، ونرحب بملاحظاتكم الصادقة.","في متجر خيبر، نعمل على تحسين تجربة التصفح والمتابعة باستمرار.","وضوح التفاصيل وسهولة الوصول إلى معلومات الطلب من أولوياتنا.","نقدّر وقتكم، ونسعى إلى تقديم معلومات واضحة في كل خطوة.","شكراً لاهتمامكم بمتجر خيبر؛ نرحب باقتراحاتكم لتطوير الخدمة.","هدفنا أن تكون تجربة استخدام المتجر منظمة وواضحة."],
 fa:["از بازدید شما از فروشگاه خیبر سپاسگزاریم. تلاش می‌کنیم اطلاعات سفارش و قیمت‌ها را روشن ارائه کنیم.","می‌کوشیم مراحل سفارش ساده و قابل فهم باشد و از بازخورد صادقانه شما استقبال می‌کنیم.","در فروشگاه خیبر، پیوسته برای بهبود تجربه مرور و پیگیری تلاش می‌کنیم.","شفافیت جزئیات و دسترسی آسان به اطلاعات سفارش از اولویت‌های ماست.","برای وقت شما ارزش قائلیم و می‌کوشیم در هر مرحله اطلاعات روشنی ارائه دهیم.","از توجه شما به فروشگاه خیبر سپاسگزاریم؛ پیشنهادهای شما برای بهبود خدمات ارزشمند است.","هدف ما ارائه تجربه‌ای منظم و روشن هنگام استفاده از فروشگاه است."]
 };
@@ -542,6 +555,7 @@ document.addEventListener("change",e=>{
  if(input&&input.id==="receiptInput")previewReceipt(input);
 },true);
 
+$("#main").addEventListener("click",e=>{const b=e.target.closest("#enableStoreNotifications");if(b)enableMobileNotifications("BUYER",null,"STORE")});
 $("#language").addEventListener("click",()=>{lang=lang==="ar"?"fa":"ar";localStorage.setItem("kh_lang",lang);render()});
 $("#dock").addEventListener("click",e=>{const b=e.target.closest("[data-page]");if(!b)return;page=b.dataset.page;if(page==="admin"&&isAdmin())page="dashboard";render()});
 document.addEventListener("click",async e=>{
